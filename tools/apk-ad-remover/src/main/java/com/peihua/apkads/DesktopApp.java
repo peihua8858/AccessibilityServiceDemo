@@ -58,6 +58,10 @@ public final class DesktopApp extends JFrame {
 
     public DesktopApp() {
         super("APK Ad Remover - APK 去广告工具");
+        java.net.URL icon = DesktopApp.class.getResource("/ApkAdRemover.png");
+        if (icon != null) {
+            setIconImage(new ImageIcon(icon).getImage());
+        }
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         setSize(1080, 780);
         setMinimumSize(new Dimension(900, 650));

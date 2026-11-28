@@ -11,6 +11,15 @@ dir /s /b "src\main\java\*.java" > "build\sources.txt"
 javac --release 17 -encoding UTF-8 -d "build\classes" @"build\sources.txt"
 if errorlevel 1 exit /b 1
 
+for %%F in ("assets\ApkAdRemover.ico" "assets\ApkAdRemover.png") do (
+    if not exist %%F (
+        echo Missing icon: %%F
+        exit /b 1
+    )
+)
+copy /y "assets\ApkAdRemover.png" "build\classes\ApkAdRemover.png" >nul
+if errorlevel 1 exit /b 1
+
 jar cfe "build\app-input\ApkAdRemover.jar" com.peihua.apkads.DesktopApp -C "build\classes" .
 if errorlevel 1 exit /b 1
 
@@ -24,7 +33,7 @@ if exist "build\app-input\dependencies" rmdir /s /q "build\app-input\dependencie
 xcopy /e /i /y "dependencies" "build\app-input\dependencies" >nul
 if errorlevel 1 exit /b 1
 
-jpackage --type app-image --name ApkAdRemover --input "build\app-input" --main-jar ApkAdRemover.jar --main-class com.peihua.apkads.DesktopApp --dest "build\dist"
+jpackage --type app-image --name ApkAdRemover --icon "assets\ApkAdRemover.ico" --input "build\app-input" --main-jar ApkAdRemover.jar --main-class com.peihua.apkads.DesktopApp --dest "build\dist"
 if errorlevel 1 exit /b 1
 
 if not exist "%JAVA_HOME%\bin\java.exe" (
