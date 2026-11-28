@@ -1,6 +1,7 @@
 package com.peihua.touchmonitor.ui.screen.function.images
 
 
+import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,14 +40,13 @@ import com.peihua.touchmonitor.ui.components.Toolbar
 import com.peihua.touchmonitor.ui.components.text.ScaleText
 import com.peihua.touchmonitor.ui.popBackStack
 import com.peihua.touchmonitor.ui.screen.dialog.rememberShowProgressDialog
+import com.peihua.touchmonitor.utils.pixelate
 import com.peihua.touchmonitor.utils.rememberFloatState
 import com.peihua.touchmonitor.utils.rememberSaveable
 import com.peihua.touchmonitor.utils.rememberState
 import com.peihua8858.tools.file.createFileName
 import com.peihua8858.tools.utils.adjustBitmapOrientation
 import com.peihua8858.tools.utils.saveBitmapToGallery
-import jp.co.cyberagent.android.gpuimage.GPUImage
-import jp.co.cyberagent.android.gpuimage.filter.GPUImagePixelationFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -59,24 +59,24 @@ fun ImagePixelizationScreen(modifier: Modifier = Modifier) {
     var isLoading = rememberState(false)
     val selectedUri = rememberSaveable<Uri>(Uri.EMPTY)
     val showLoadingDialog = rememberShowProgressDialog()
-    val sketchBitmapDrawable = rememberSaveable<BitmapDrawable?>(null)
+    val sketchBitmapDrawable = rememberState<BitmapDrawable?>(null)
     val pixelState = rememberFloatState(12f)
+    val sourceUri = rememberState<Uri?>(null)
+    val sourceBitmap = rememberState<Bitmap?>(null)
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope { Dispatchers.IO }
     val processPhoto = { uri: Uri ->
         isLoading.value = true
-        // 开始转素描
-        val bitmap = uri.adjustBitmapOrientation()
+        // 拖动滑块只重算滤镜，原图解码一次就够
+        if (sourceUri.value != uri) {
+            sourceUri.value = uri
+            sourceBitmap.value = uri.adjustBitmapOrientation()
+        }
+        val bitmap = sourceBitmap.value
         if (bitmap != null) {
-            // 开始转素描
-            val pixelationFilter = GPUImagePixelationFilter()
-            pixelationFilter.setPixel(pixelState.floatValue)
-            val gpuImage = GPUImage(context)
-            gpuImage.setImage(bitmap)
-            gpuImage.setFilter(pixelationFilter)
-            val sketchBitmap = gpuImage.bitmapWithFilterApplied
-            sketchBitmapDrawable.value = sketchBitmap.toDrawable(resources)
+            val pixelSize = pixelState.floatValue.roundToInt()
+            sketchBitmapDrawable.value = bitmap.pixelate(pixelSize).toDrawable(resources)
         }
         isLoading.value = false
     }

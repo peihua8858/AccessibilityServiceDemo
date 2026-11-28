@@ -3,6 +3,7 @@ package com.peihua.touchmonitor.utils
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegSession
 import com.arthenica.ffmpegkit.FFprobeKit
+import com.arthenica.ffmpegkit.ReturnCode
 import com.peihua.touchmonitor.data.download.M3u8Exception
 import com.peihua8858.tools.utils.dLog
 import com.peihua8858.tools.utils.eLog
@@ -50,13 +51,13 @@ object FfmpegUtil {
             // AAC 在 TS 里是 ADTS 封装，-c copy 进 MP4 必须转 ASC，否则报错或无声。
             // 但流里没有 AAC 时这个 bsf 自身会报错，所以失败后不带它重试一次。
             val first = runFfmpeg(buildArgs(listFile, targetFile, adtsToAsc = true), onProgress)
-            if (!first.returnCode.isValueSuccess) {
-                eLog { "合并失败（code=${first.returnCode}），去掉 aac_adtstoasc 重试" }
+            if (!ReturnCode.isSuccess(first.getReturnCode())) {
+                eLog { "合并失败（code=${first.getReturnCode()}），去掉 aac_adtstoasc 重试" }
                 val second = runFfmpeg(buildArgs(listFile, targetFile, adtsToAsc = false), onProgress)
-                if (!second.returnCode.isValueSuccess) {
+                if (!ReturnCode.isSuccess(second.getReturnCode())) {
                     throw M3u8Exception.MergeFailed(
-                        "ffmpeg 合并失败（code=${second.returnCode}）",
-                        RuntimeException(second.allLogsAsString.takeLast(MAX_LOG_CHARS)),
+                        "ffmpeg 合并失败（code=${second.getReturnCode()}）",
+                        RuntimeException(second.getAllLogsAsString().takeLast(MAX_LOG_CHARS)),
                     )
                 }
             }
@@ -114,10 +115,10 @@ object FfmpegUtil {
                 targetFile.absolutePath,
             )
             val session = runFfmpeg(args, onProgress)
-            if (!session.returnCode.isValueSuccess) {
+            if (!ReturnCode.isSuccess(session.getReturnCode())) {
                 throw M3u8Exception.MergeFailed(
-                    "fMP4 remux 失败（code=${session.returnCode}）",
-                    RuntimeException(session.allLogsAsString.takeLast(MAX_LOG_CHARS)),
+                    "fMP4 remux 失败（code=${session.getReturnCode()}）",
+                    RuntimeException(session.getAllLogsAsString().takeLast(MAX_LOG_CHARS)),
                 )
             }
         } finally {
@@ -138,7 +139,7 @@ object FfmpegUtil {
     suspend fun probeDurationMs(file: File): Long? = withContext(Dispatchers.IO) {
         runCatching {
             val session = FFprobeKit.getMediaInformation(file.absolutePath)
-            session.mediaInformation?.duration?.toDoubleOrNull()?.times(1000)?.toLong()
+            session.getMediaInformation()?.getDuration()?.toDoubleOrNull()?.times(1000)?.toLong()
         }.getOrNull()
     }
 
@@ -174,7 +175,7 @@ object FfmpegUtil {
         // sessionId 只能在 async 调用返回后拿到，先注册取消回调再读 holder，缩小竞态窗口
         val holder = arrayOfNulls<FFmpegSession>(1)
         cont.invokeOnCancellation {
-            holder[0]?.let { FFmpegKit.cancel(it.sessionId) }
+            holder[0]?.let { FFmpegKit.cancel() }
         }
         dLog { "ffmpeg ${args.joinToString(" ")}" }
         val session = FFmpegKit.executeWithArgumentsAsync(
@@ -184,7 +185,7 @@ object FfmpegUtil {
             { stats -> onProgress(stats.time.toLong()) },
         )
         holder[0] = session
-        if (cont.isCancelled) FFmpegKit.cancel(session.sessionId)
+        if (cont.isCancelled) FFmpegKit.cancel()
     }
 
     /** concat demuxer 的 `file '...'` 语法里单引号要转义成 `'\''` */

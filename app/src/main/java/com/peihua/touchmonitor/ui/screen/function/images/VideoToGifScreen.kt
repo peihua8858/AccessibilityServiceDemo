@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegSession
+import com.arthenica.ffmpegkit.ReturnCode
 import com.peihua.selector.result.PhotoVisualMediaRequest
 import com.peihua.selector.result.contract.PhotoVisualMedia
 import com.peihua.touchmonitor.R
@@ -95,7 +96,7 @@ fun VideoToGifScreen(modifier: Modifier = Modifier) {
             { completed ->
                 converting.value = false
                 showLoadingDialog.value = false
-                val ok = completed.returnCode.isValueSuccess
+                val ok = ReturnCode.isSuccess(completed.getReturnCode())
                 if (ok) outputGif.value = outFile
             },
             null,

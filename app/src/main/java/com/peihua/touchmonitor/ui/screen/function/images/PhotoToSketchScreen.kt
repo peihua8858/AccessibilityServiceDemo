@@ -35,13 +35,11 @@ import com.peihua.touchmonitor.ui.components.Toolbar
 import com.peihua.touchmonitor.ui.components.text.ScaleText
 import com.peihua.touchmonitor.ui.popBackStack
 import com.peihua.touchmonitor.ui.screen.dialog.rememberShowProgressDialog
-import com.peihua.touchmonitor.utils.rememberSaveable
+import com.peihua.touchmonitor.utils.toSketch
 import com.peihua8858.compose.tools.rememberState
 import com.peihua8858.tools.file.createFileName
 import com.peihua8858.tools.utils.adjustBitmapOrientation
 import com.peihua8858.tools.utils.saveBitmapToGallery
-import jp.co.cyberagent.android.gpuimage.GPUImage
-import jp.co.cyberagent.android.gpuimage.filter.GPUImageSketchFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -53,7 +51,7 @@ import kotlinx.coroutines.launch
 fun PhotoToSketchScreen(modifier: Modifier = Modifier) {
     var isLoading = rememberState(false)
     val showLoadingDialog = rememberShowProgressDialog()
-    val sketchBitmapDrawable = rememberSaveable<BitmapDrawable?>(null)
+    val sketchBitmapDrawable = rememberState<BitmapDrawable?>(null)
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope { Dispatchers.IO }
@@ -64,12 +62,7 @@ fun PhotoToSketchScreen(modifier: Modifier = Modifier) {
                 // 开始转素描
                 val bitmap = it.adjustBitmapOrientation()
                 if (bitmap != null) {
-                    // 开始转素描
-                    val gpuImage = GPUImage(context)
-                    gpuImage.setImage(bitmap)
-                    gpuImage.setFilter(GPUImageSketchFilter())
-                    val sketchBitmap = gpuImage.bitmapWithFilterApplied
-                    sketchBitmapDrawable.value = sketchBitmap.toDrawable(resources)
+                    sketchBitmapDrawable.value = bitmap.toSketch().toDrawable(resources)
                 }
                 isLoading.value = false
             }
