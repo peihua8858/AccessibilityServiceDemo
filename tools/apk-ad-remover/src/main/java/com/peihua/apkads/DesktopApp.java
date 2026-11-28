@@ -37,6 +37,13 @@ public final class DesktopApp extends JFrame {
     private final JCheckBox hideViewsCheckBox = new JCheckBox("隐藏明显广告 View 并直接返回", config.hideAdViews);
     private final JCheckBox skipLoadsCheckBox = new JCheckBox("跳过明显广告加载方法", config.skipAdLoadMethods);
     private final JCheckBox backupCheckBox = new JCheckBox("在输出目录保留原 APK 备份", config.backupOriginal);
+    private final JCheckBox removePopupsCheckBox = new JCheckBox("去除命中的弹窗触发方法", config.removePopups);
+    private final JCheckBox hiseeNotificationCheckBox = new JCheckBox("内置：去除 Hisee X 首页“通知未开启”弹窗", config.customRules.removeHiseeNotificationPopup);
+    private final JTextArea sdkPrefixesArea = new JTextArea(2, 20);
+    private final JTextArea classNamesArea = new JTextArea(2, 20);
+    private final JTextArea methodNamesArea = new JTextArea(2, 20);
+    private final JTextArea popupClassNamesArea = new JTextArea(2, 20);
+    private final JTextArea popupMethodNamesArea = new JTextArea(2, 20);
     private final JTextArea logArea = new JTextArea();
     private final JTable findingTable = new JTable(tableModel);
     private final JProgressBar progressBar = new JProgressBar();
@@ -80,6 +87,7 @@ public final class DesktopApp extends JFrame {
         tableScroll.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         tabs.addTab("扫描报告", tableScroll);
         tabs.addTab("工具与签名", buildSettingsPanel());
+        tabs.addTab("自定义规则与弹窗", buildCustomRulesPanel());
         logArea.setEditable(false);
         logArea.setLineWrap(true);
         logArea.setWrapStyleWord(true);
@@ -211,6 +219,109 @@ public final class DesktopApp extends JFrame {
         constraints.gridwidth = 3;
         panel.add(new JLabel("项目测试密钥已默认填入 testkey，密码不会保存。禁用广告组件前请确认应用不依赖该组件完成启动。"), constraints);
         return new JScrollPane(panel);
+    }
+
+    private JScrollPane buildCustomRulesPanel() {
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setBorder(new EmptyBorder(10, 10, 10, 10));
+        GridBagConstraints constraints = new GridBagConstraints();
+        constraints.insets = new Insets(5, 5, 5, 5);
+        constraints.fill = GridBagConstraints.HORIZONTAL;
+        constraints.anchor = GridBagConstraints.NORTHWEST;
+
+        constraints.gridx = 0;
+        constraints.gridy = 0;
+        constraints.gridwidth = 2;
+        panel.add(new JLabel("每行一条；也可用逗号、分号分隔。类名支持完整名、简单名、contains:片段 和 * 通配符。"), constraints);
+        constraints.gridy = 1;
+        panel.add(new JLabel("类名规则会尝试让该类的 void 方法直接返回；方法名规则会作用于所有匹配类，请先扫描确认，避免误伤。"), constraints);
+
+        addRuleArea(panel, constraints, 2, "SDK 前缀:", sdkPrefixesArea, "例如 com.example.ads、Lcom/vendor/sdk/");
+        addRuleArea(panel, constraints, 3, "广告类名:", classNamesArea, "例如 com.example.ads.Banner、contains:adview、*AdView");
+        addRuleArea(panel, constraints, 4, "广告方法名:", methodNamesArea, "例如 loadAd、showRewardAd");
+        addRuleArea(panel, constraints, 5, "弹窗类名:", popupClassNamesArea, "例如 com.example.NotifyDialog；方法内 new-instance 后调用 show 时命中");
+        addRuleArea(panel, constraints, 6, "弹窗触发方法名:", popupMethodNamesArea, "例如 checkNotification、showNotice");
+
+        constraints.gridx = 0;
+        constraints.gridy = 7;
+        constraints.gridwidth = 2;
+        panel.add(removePopupsCheckBox, constraints);
+        constraints.gridy = 8;
+        panel.add(hiseeNotificationCheckBox, constraints);
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        buttons.add(button("导入规则...", event -> importRules()));
+        buttons.add(button("导出规则...", event -> exportRules()));
+        constraints.gridy = 9;
+        panel.add(buttons, constraints);
+
+        JTextArea[] areas = {sdkPrefixesArea, classNamesArea, methodNamesArea, popupClassNamesArea, popupMethodNamesArea};
+        for (JTextArea area : areas) {
+            area.setLineWrap(true);
+            area.getDocument().addDocumentListener(new SimpleDocumentListener(this::invalidateScan));
+        }
+        removePopupsCheckBox.addActionListener(event -> invalidateScan());
+        hiseeNotificationCheckBox.addActionListener(event -> invalidateScan());
+        return new JScrollPane(panel);
+    }
+
+    private void addRuleArea(JPanel panel, GridBagConstraints constraints, int row, String label, JTextArea area, String example) {
+        constraints.gridx = 0;
+        constraints.gridy = row;
+        constraints.weightx = 0;
+        constraints.gridwidth = 1;
+        panel.add(new JLabel(label), constraints);
+        constraints.gridx = 1;
+        constraints.weightx = 1;
+        constraints.fill = GridBagConstraints.BOTH;
+        area.setToolTipText(example);
+        panel.add(new JScrollPane(area), constraints);
+        constraints.fill = GridBagConstraints.HORIZONTAL;
+    }
+
+    private void importRules() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("导入自定义规则");
+        chooser.setFileFilter(new FileNameExtensionFilter("规则文件 (*.properties)", "properties"));
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            CustomRules rules = CustomRules.loadFile(chooser.getSelectedFile().toPath());
+            sdkPrefixesArea.setText(String.join("\n", rules.sdkPrefixes));
+            classNamesArea.setText(String.join("\n", rules.classNames));
+            methodNamesArea.setText(String.join("\n", rules.methodNames));
+            popupClassNamesArea.setText(String.join("\n", rules.popupClassNames));
+            popupMethodNamesArea.setText(String.join("\n", rules.popupMethodNames));
+            hiseeNotificationCheckBox.setSelected(rules.removeHiseeNotificationPopup);
+            syncConfigFromFields();
+            config.save();
+            invalidateScan();
+            appendLog("已导入规则: " + chooser.getSelectedFile());
+        } catch (Exception exception) {
+            showError("导入规则失败", exception);
+        }
+    }
+
+    private void exportRules() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("导出自定义规则");
+        chooser.setFileFilter(new FileNameExtensionFilter("规则文件 (*.properties)", "properties"));
+        chooser.setSelectedFile(new File("apk-ad-remover-rules.properties"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Path file = chooser.getSelectedFile().toPath();
+        if (!file.getFileName().toString().toLowerCase().endsWith(".properties")) {
+            file = file.resolveSibling(file.getFileName() + ".properties");
+        }
+        try {
+            syncConfigFromFields();
+            config.customRules.saveFile(file);
+            appendLog("已导出规则: " + file);
+        } catch (Exception exception) {
+            showError("导出规则失败", exception);
+        }
     }
 
     private void addPathRow(JPanel panel, GridBagConstraints constraints, int row, String label, JTextField field, boolean browse) {
@@ -425,6 +536,18 @@ public final class DesktopApp extends JFrame {
         config.hideAdViews = hideViewsCheckBox.isSelected();
         config.skipAdLoadMethods = skipLoadsCheckBox.isSelected();
         config.backupOriginal = backupCheckBox.isSelected();
+        config.removePopups = removePopupsCheckBox.isSelected();
+        config.customRules.removeHiseeNotificationPopup = hiseeNotificationCheckBox.isSelected();
+        config.customRules.sdkPrefixes.clear();
+        config.customRules.sdkPrefixes.addAll(CustomRules.parseList(sdkPrefixesArea.getText()));
+        config.customRules.classNames.clear();
+        config.customRules.classNames.addAll(CustomRules.parseList(classNamesArea.getText()));
+        config.customRules.methodNames.clear();
+        config.customRules.methodNames.addAll(CustomRules.parseList(methodNamesArea.getText()));
+        config.customRules.popupClassNames.clear();
+        config.customRules.popupClassNames.addAll(CustomRules.parseList(popupClassNamesArea.getText()));
+        config.customRules.popupMethodNames.clear();
+        config.customRules.popupMethodNames.addAll(CustomRules.parseList(popupMethodNamesArea.getText()));
     }
 
     private void loadConfigIntoFields() {
@@ -435,6 +558,13 @@ public final class DesktopApp extends JFrame {
         apksignerField.setText(config.apksignerJar);
         keystoreField.setText(config.keystore);
         aliasField.setText(config.keyAlias);
+        removePopupsCheckBox.setSelected(config.removePopups);
+        hiseeNotificationCheckBox.setSelected(config.customRules.removeHiseeNotificationPopup);
+        sdkPrefixesArea.setText(String.join("\n", config.customRules.sdkPrefixes));
+        classNamesArea.setText(String.join("\n", config.customRules.classNames));
+        methodNamesArea.setText(String.join("\n", config.customRules.methodNames));
+        popupClassNamesArea.setText(String.join("\n", config.customRules.popupClassNames));
+        popupMethodNamesArea.setText(String.join("\n", config.customRules.popupMethodNames));
         Path projectKeystore = Path.of("D:\\WorkSpace\\Android\\AccessibilityServiceDemo\\keystores\\KeyStores")
             .toAbsolutePath()
             .normalize();
@@ -509,6 +639,7 @@ public final class DesktopApp extends JFrame {
             case AD_SDK -> "广告 SDK";
             case AD_COMPONENT -> "广告组件";
             case AD_METHOD -> "广告方法";
+            case POPUP -> "弹窗";
         };
     }
 

@@ -13,7 +13,8 @@ public final class Finding {
     public enum Type {
         AD_SDK,
         AD_COMPONENT,
-        AD_METHOD
+        AD_METHOD,
+        POPUP
     }
 
     public enum PatchStrategy {

@@ -178,11 +178,11 @@ public final class AdRemovalEngine {
         for (Path file : smaliFiles) {
             SmaliClass smaliClass = classes.get(readClassDescriptor(file));
             String content = Files.readString(file);
-            String sdk = AdSdkRules.matchedSdk(content);
+            String sdk = matchedSdk(content);
             if (sdk != null) {
                 sdkCounts.merge(sdk, 1, Integer::sum);
             }
-            if (smaliClass == null || AdSdkRules.matchedSdk(smaliClass.descriptor + ";") != null) {
+            if (smaliClass == null || matchedSdk(smaliClass.descriptor + ";") != null) {
                 continue;
             }
             scanMethods(file, smaliClass, classes, content, result);
@@ -223,7 +223,7 @@ public final class AdRemovalEngine {
             }
             String resolved = resolveClassName(packageName, name);
             String descriptor = "L" + resolved.replace('.', '/') + ";";
-            boolean knownSdk = AdSdkRules.matchedSdk(descriptor) != null;
+            boolean knownSdk = matchedSdk(descriptor) != null;
             if (!knownSdk && !AdSdkRules.isAdComponent(resolved)) {
                 continue;
             }
@@ -264,25 +264,68 @@ public final class AdRemovalEngine {
             List<String> methodLines = lines.subList(index, Math.min(end + 1, lines.size()));
             boolean alreadyPatched = methodLines.stream().anyMatch(line -> line.contains(PATCH_MARKER))
                 || isStructurallyPatched(methodLines);
-            if (!alreadyPatched && isPatchCandidate(methodDeclaration, smaliClass.descriptor, viewSubclass, adViewClass)) {
-                String methodName = methodName(methodDeclaration);
-                Finding.PatchStrategy strategy = viewSubclass
-                    ? Finding.PatchStrategy.HIDE_AND_RETURN
-                    : Finding.PatchStrategy.RETURN_ONLY;
-                result.findings.add(Finding.builder()
-                    .type(Finding.Type.AD_METHOD)
-                    .severity(Finding.Severity.WARNING)
-                    .title("广告方法: " + simpleName(smaliClass.descriptor) + "." + methodName)
-                    .file(file)
-                    .detail(strategy == Finding.PatchStrategy.HIDE_AND_RETURN
+            String methodName = methodName(methodDeclaration);
+            boolean popup = config.removePopups && (
+                config.customRules.isHiseeNotificationPopup(smaliClass.descriptor, methodName)
+                    || config.customRules.matchesPopupMethod(methodName)
+                    || methodShowsCustomPopup(methodLines)
+            );
+            boolean customRule = config.customRules.matchesClass(smaliClass.descriptor)
+                || config.customRules.matchesMethod(methodName);
+            boolean candidate = popup || customRule
+                || isPatchCandidate(methodDeclaration, smaliClass.descriptor, viewSubclass, adViewClass);
+            if (!alreadyPatched && candidate && isVoidPatchableDeclaration(methodDeclaration)) {
+                Finding.PatchStrategy strategy = popup || !viewSubclass
+                    ? Finding.PatchStrategy.RETURN_ONLY
+                    : Finding.PatchStrategy.HIDE_AND_RETURN;
+                String title = popup
+                    ? "弹窗触发方法: " + simpleName(smaliClass.descriptor) + "." + methodName
+                    : "广告方法: " + simpleName(smaliClass.descriptor) + "." + methodName;
+                String detail;
+                if (popup) {
+                    detail = config.customRules.isHiseeNotificationPopup(smaliClass.descriptor, methodName)
+                        ? "Hisee X 通知未开启弹窗入口，可直接返回"
+                        : "命中自定义弹窗类名或方法名规则，可直接返回";
+                } else if (customRule) {
+                    detail = "命中自定义类名或方法名规则，可直接返回";
+                } else {
+                    detail = strategy == Finding.PatchStrategy.HIDE_AND_RETURN
                         ? "View 子类中的明显广告方法，可隐藏控件并直接返回"
-                        : "明显广告加载方法，可直接返回")
+                        : "明显广告加载方法，可直接返回";
+                }
+                result.findings.add(Finding.builder()
+                    .type(popup ? Finding.Type.POPUP : Finding.Type.AD_METHOD)
+                    .severity(Finding.Severity.WARNING)
+                    .title(title)
+                    .file(file)
+                    .detail(detail)
                     .patchStrategy(strategy)
                     .target(methodDeclaration)
                     .build());
             }
             index = end + 1;
         }
+    }
+
+    private boolean methodShowsCustomPopup(List<String> methodLines) {
+        boolean createsConfiguredPopup = false;
+        for (String line : methodLines) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("new-instance")) {
+                int comma = trimmed.indexOf(',');
+                if (comma >= 0 && config.customRules.matchesPopupClass(trimmed.substring(comma + 1).trim())) {
+                    createsConfiguredPopup = true;
+                }
+            }
+            if (createsConfiguredPopup
+                && trimmed.startsWith("invoke-")
+                && (trimmed.contains(";->show(")
+                    || trimmed.contains(";->showAtLocation(")
+                    || trimmed.contains(";->showAsDropDown("))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isStructurallyPatched(List<String> methodLines) {
@@ -325,13 +368,20 @@ public final class AdRemovalEngine {
             && methodLines.stream().anyMatch(line -> line.contains("Landroid/view/View;->setVisibility(I)V"));
     }
 
-    private boolean isPatchCandidate(String declaration, String classDescriptor, boolean viewSubclass, boolean adViewClass) {
+    private boolean isVoidPatchableDeclaration(String declaration) {
         String lower = declaration.toLowerCase();
-        if (lower.contains(" static ") || lower.contains(" abstract ") || lower.contains(" native ")
-            || lower.contains(" synthetic ") || lower.contains(" bridge ")) {
-            return false;
-        }
-        if (!declaration.endsWith(")V") || declaration.contains("<init>") || declaration.contains("<clinit>")) {
+        return !lower.contains(" static ")
+            && !lower.contains(" abstract ")
+            && !lower.contains(" native ")
+            && !lower.contains(" synthetic ")
+            && !lower.contains(" bridge ")
+            && declaration.endsWith(")V")
+            && !declaration.contains("<init>")
+            && !declaration.contains("<clinit>");
+    }
+
+    private boolean isPatchCandidate(String declaration, String classDescriptor, boolean viewSubclass, boolean adViewClass) {
+        if (!isVoidPatchableDeclaration(declaration)) {
             return false;
         }
         String methodName = methodName(declaration);
@@ -389,13 +439,18 @@ public final class AdRemovalEngine {
     private int patchAdMethods(ScanResult scan) throws IOException {
         Map<Path, List<Finding>> byFile = new HashMap<>();
         for (Finding finding : scan.findings) {
-            if (finding.type != Finding.Type.AD_METHOD || finding.file == null) {
+            if (finding.file == null || finding.type != Finding.Type.AD_METHOD && finding.type != Finding.Type.POPUP) {
                 continue;
             }
-            if (finding.patchStrategy == Finding.PatchStrategy.HIDE_AND_RETURN && !config.hideAdViews) {
+            if (finding.type == Finding.Type.POPUP && !config.removePopups) {
                 continue;
             }
-            if (finding.patchStrategy == Finding.PatchStrategy.RETURN_ONLY && !config.skipAdLoadMethods) {
+            if (finding.type == Finding.Type.AD_METHOD
+                && finding.patchStrategy == Finding.PatchStrategy.HIDE_AND_RETURN && !config.hideAdViews) {
+                continue;
+            }
+            if (finding.type == Finding.Type.AD_METHOD
+                && finding.patchStrategy == Finding.PatchStrategy.RETURN_ONLY && !config.skipAdLoadMethods) {
                 continue;
             }
             byFile.computeIfAbsent(finding.file, ignored -> new ArrayList<>()).add(finding);
@@ -438,7 +493,7 @@ public final class AdRemovalEngine {
                     patch.add("invoke-virtual {p0, v0}, Landroid/view/View;->setVisibility(I)V");
                     patch.add("return-void");
                 } else {
-                    patch.add(PATCH_MARKER + " skip ad method");
+                    patch.add(PATCH_MARKER + (finding.type == Finding.Type.POPUP ? " skip popup method" : " skip ad method"));
                     patch.add("return-void");
                 }
                 lines.addAll(insertion, patch);
@@ -666,6 +721,11 @@ public final class AdRemovalEngine {
             lines.add("  补丁: " + finding.patchStrategy);
         }
         Files.write(report, lines);
+    }
+
+    private String matchedSdk(String text) {
+        String builtIn = AdSdkRules.matchedSdk(text);
+        return builtIn != null ? builtIn : config.customRules.matchedSdk(text);
     }
 
     private void runApktool(List<String> arguments, Path workingDirectory) throws IOException, InterruptedException {

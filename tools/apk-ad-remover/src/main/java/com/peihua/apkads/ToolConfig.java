@@ -14,10 +14,12 @@ public final class ToolConfig {
     public String outputDirectory;
     public String keystore;
     public String keyAlias;
+    public CustomRules customRules = new CustomRules();
     public boolean signApk = true;
     public boolean disableAdComponents;
     public boolean hideAdViews = true;
     public boolean skipAdLoadMethods = true;
+    public boolean removePopups = true;
     public boolean backupOriginal;
 
     public static ToolConfig load() {
@@ -56,7 +58,9 @@ public final class ToolConfig {
         config.disableAdComponents = Boolean.parseBoolean(properties.getProperty("disableAdComponents", "false"));
         config.hideAdViews = Boolean.parseBoolean(properties.getProperty("hideAdViews", "true"));
         config.skipAdLoadMethods = Boolean.parseBoolean(properties.getProperty("skipAdLoadMethods", "true"));
+        config.removePopups = Boolean.parseBoolean(properties.getProperty("removePopups", "true"));
         config.backupOriginal = Boolean.parseBoolean(properties.getProperty("backupOriginal", "false"));
+        config.customRules = CustomRules.fromProperties(properties);
         config.applyEnvironmentOverrides();
         return config;
     }
@@ -73,7 +77,9 @@ public final class ToolConfig {
         properties.setProperty("disableAdComponents", Boolean.toString(disableAdComponents));
         properties.setProperty("hideAdViews", Boolean.toString(hideAdViews));
         properties.setProperty("skipAdLoadMethods", Boolean.toString(skipAdLoadMethods));
+        properties.setProperty("removePopups", Boolean.toString(removePopups));
         properties.setProperty("backupOriginal", Boolean.toString(backupOriginal));
+        customRules.toProperties(properties);
         Path file = configFile();
         try {
             Files.createDirectories(file.getParent());
