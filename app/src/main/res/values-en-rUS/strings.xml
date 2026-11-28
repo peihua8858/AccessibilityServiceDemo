@@ -28,7 +28,7 @@
     <string name="delay_time">Swipe Time Interval (Unit: Seconds)</string>
     <string name="random_reverse">Enable Random Reverse Swipe?</string>
     <string name="sound_mute">Mute Sound?</string>
-    <string name="accessibility_service_description">After enabling accessibility permissions, such as opening Douyin short videos, it can automatically scroll through the screen, like without manual operation, improving efficiency for watching short videos.</string>
+    <string name="accessibility_service_description">After authorization, the app can auto-scroll short videos and tap close or skip buttons using imported ad rules. Ad rules run only when enabled on the Ad Blocker screen.</string>
     <string name="no_limit">No Limitation</string>
     <string name="horizontal">Horizontal</string>
     <string name="vertical">Vertical</string>
@@ -320,4 +320,35 @@
     <string name="text_base_show_all">All bases</string>
     <string name="text_base_show_common">Common bases</string>
     <string name="text_base_radix_label">Base %1$d</string>
+
+    <!-- Ad-block rules -->
+    <string name="text_ad_block">Ad Blocker</string>
+    <string name="ad_block_description">Automatically tap ad close or skip buttons using imported rules. Network requests are not blocked; only configured pages are affected.</string>
+    <string name="ad_block_enabled">Enable ad rules</string>
+    <string name="ad_block_accessibility_enabled">Accessibility service is enabled</string>
+    <string name="ad_block_accessibility_disabled">Accessibility service is disabled</string>
+    <string name="ad_block_go_authorization">Authorize</string>
+    <string name="ad_block_import">Import rules</string>
+    <string name="ad_block_export">Export rules</string>
+    <string name="ad_block_add">Add rule</string>
+    <string name="ad_block_edit">Edit</string>
+    <string name="ad_block_delete">Delete</string>
+    <string name="ad_block_empty">No rules yet. Tap “Add rule” or import a JSON rule file.</string>
+    <string name="ad_block_all_apps">All apps</string>
+    <string name="ad_block_rule_name">Rule name</string>
+    <string name="ad_block_package_names">Package names (one per line)</string>
+    <string name="ad_block_package_hint">Leave empty to match all apps. Specifying target package names is recommended.</string>
+    <string name="ad_block_view_ids">View IDs (one per line)</string>
+    <string name="ad_block_texts">Text keywords (one per line)</string>
+    <string name="ad_block_descriptions">Content description keywords (one per line)</string>
+    <string name="ad_block_class_names">Widget class names (one per line)</string>
+    <string name="ad_block_cooldown">Cooldown (milliseconds)</string>
+    <string name="ad_block_click_parent">Tap parent node</string>
+    <string name="ad_block_condition_required">Enter at least one match condition.</string>
+    <string name="ad_block_action_click">Tap</string>
+    <string name="ad_block_action_long_click">Long press</string>
+    <string name="ad_block_delete_confirm">Delete “%1$s”?</string>
+    <string name="ad_block_import_success">Rules imported</string>
+    <string name="ad_block_export_success">Rules exported</string>
+    <string name="ad_block_operation_failed">Operation failed</string>
 </resources>

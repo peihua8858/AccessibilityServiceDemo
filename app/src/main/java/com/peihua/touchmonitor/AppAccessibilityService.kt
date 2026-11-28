@@ -15,6 +15,8 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.peihua.touchmonitor.adblock.AdBlockEngine
+import com.peihua.touchmonitor.data.AdBlockRuleStore
 import com.peihua.touchmonitor.notification.NotificationChannels
 import com.peihua.touchmonitor.ui.Settings
 import com.peihua.touchmonitor.ui.settingsStore
@@ -36,13 +38,18 @@ class AppAccessibilityService : AccessibilityService(), CoroutineScope by WorkSc
     private var isProcesserRunning = false
     private var isServiceRunning = false
     private val deviceLocks = CommonDeviceLocks()
+    private val adBlockEngine by lazy { AdBlockEngine(this) }
     private var mPackageName: CharSequence = ""
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        // 处理事件
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             Log.d("AppTracker", "当前前台应用: " + event.packageName)
-            // 可以根据包名执行不同操作
             mPackageName = event.packageName
+        }
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+        ) {
+            adBlockEngine.onAccessibilityEvent(event.packageName)
         }
     }
 
@@ -52,6 +59,7 @@ class AppAccessibilityService : AccessibilityService(), CoroutineScope by WorkSc
         isServiceRunning = false
         isProcesserRunning = false
         mProcessRunner?.onStop()
+        adBlockEngine.clear()
         changeSystemSettings(true)
         cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -64,6 +72,7 @@ class AppAccessibilityService : AccessibilityService(), CoroutineScope by WorkSc
         super.onDestroy()
         changeSystemSettings(true)
         mProcessRunner?.onStop()
+        adBlockEngine.clear()
         cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
@@ -245,6 +254,11 @@ class AppAccessibilityService : AccessibilityService(), CoroutineScope by WorkSc
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        launch {
+            AdBlockRuleStore.rulesFlow.collect { ruleSet ->
+                adBlockEngine.updateRules(ruleSet)
+            }
+        }
         // 启动定时执行手势
         runningService()
         dLog { "onServiceConnected" }

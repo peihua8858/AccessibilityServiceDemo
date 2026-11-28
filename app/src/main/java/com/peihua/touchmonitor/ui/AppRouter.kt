@@ -35,6 +35,11 @@ sealed class AppRouter(
     data object AutoScroller : AppRouter("autoScroller")
 
     /**
+     * 广告规则
+     */
+    data object AdBlock : AppRouter("adBlock")
+
+    /**
      * 应用管理
      */
     data object AppManagerScreen : AppRouter("appManager")

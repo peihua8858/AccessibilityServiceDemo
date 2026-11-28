@@ -50,6 +50,7 @@ import com.peihua.touchmonitor.ui.screen.dialog.ColorPickerDialog
 import com.peihua.touchmonitor.ui.screen.dialog.MessageDialog
 import com.peihua.touchmonitor.ui.screen.dialog.ProgressDialogScreen
 import com.peihua.touchmonitor.ui.screen.function.AngleMeterScreen
+import com.peihua.touchmonitor.ui.screen.function.adblock.AdBlockScreen
 import com.peihua.touchmonitor.ui.screen.function.DayNewsScreen
 import com.peihua.touchmonitor.ui.screen.function.DesktopVideoScreen
 import com.peihua.touchmonitor.ui.screen.function.HorizonScreen
@@ -325,6 +326,9 @@ fun AppNavHost(
         }
         composable(route = AppRouter.AutoScroller.route) {
             ShortVideoScreen(modifier)
+        }
+        composable(route = AppRouter.AdBlock.route) {
+            AdBlockScreen(modifier)
         }
         composable(route = AppRouter.AppManagerScreen.route) {
             MainAppExtractorScreen(modifier)

@@ -190,6 +190,9 @@ fun FunctionScreen(modifier: Modifier = Modifier) {
                         fav(R.string.text_app_kit, AppRouter.AppManagerScreen, "appManager") {
                             navigateTo(AppRouter.AppManagerScreen)
                         },
+                        fav(R.string.text_ad_block, AppRouter.AdBlock, "adBlock") {
+                            navigateTo(AppRouter.AdBlock)
+                        },
                         fav(
                             R.string.text_check_screen_bad_point,
                             AppRouter.ScreenDeadPixelsScreen,

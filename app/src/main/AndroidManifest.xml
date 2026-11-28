@@ -70,6 +70,9 @@
         <activity
             android:name=".activity.AutoScrollScreenActivity"
             android:exported="false" />
+        <activity
+            android:name=".activity.AdBlockScreenActivity"
+            android:exported="false" />
 
         <service
             android:name=".AppAccessibilityService"

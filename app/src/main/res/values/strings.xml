@@ -28,7 +28,7 @@
     <string name="delay_time">滑动时间间隔(单位：秒)</string>
     <string name="random_reverse">是否启用随机反向滚动</string>
     <string name="sound_mute">是否静音</string>
-    <string name="accessibility_service_description">开启辅助功能权限后，如打开抖音等短视频，可自动滚动刷屏，点赞等无需手动操作，提高刷短视频挣效率</string>
+    <string name="accessibility_service_description">开启后可自动滚动短视频，并按导入的广告规则点击关闭或跳过按钮。规则仅在广告规则页面启用后生效。</string>
     <string name="no_limit">不限制</string>
     <string name="horizontal">水平</string>
     <string name="vertical">垂直</string>
@@ -334,5 +334,36 @@
     <string name="text_base_show_all">全部进制</string>
     <string name="text_base_show_common">常用进制</string>
     <string name="text_base_radix_label">%1$d 进制</string>
+
+    <!-- 广告规则 -->
+    <string name="text_ad_block">广告拦截</string>
+    <string name="ad_block_description">根据规则自动点击广告关闭或跳过按钮。不会拦截网络请求，仅对已配置的页面生效。</string>
+    <string name="ad_block_enabled">启用广告规则</string>
+    <string name="ad_block_accessibility_enabled">无障碍服务已开启</string>
+    <string name="ad_block_accessibility_disabled">无障碍服务未开启</string>
+    <string name="ad_block_go_authorization">去授权</string>
+    <string name="ad_block_import">导入规则</string>
+    <string name="ad_block_export">导出规则</string>
+    <string name="ad_block_add">添加规则</string>
+    <string name="ad_block_edit">编辑</string>
+    <string name="ad_block_delete">删除</string>
+    <string name="ad_block_empty">暂无规则。点击“添加规则”或导入 JSON 规则文件。</string>
+    <string name="ad_block_all_apps">全部应用</string>
+    <string name="ad_block_rule_name">规则名称</string>
+    <string name="ad_block_package_names">应用包名（每行一个）</string>
+    <string name="ad_block_package_hint">留空表示匹配全部应用，建议只填写需要处理的应用包名。</string>
+    <string name="ad_block_view_ids">视图 ID（每行一个）</string>
+    <string name="ad_block_texts">文本关键词（每行一个）</string>
+    <string name="ad_block_descriptions">内容描述关键词（每行一个）</string>
+    <string name="ad_block_class_names">控件类名（每行一个）</string>
+    <string name="ad_block_cooldown">冷却时间（毫秒）</string>
+    <string name="ad_block_click_parent">点击父节点</string>
+    <string name="ad_block_condition_required">至少填写一种匹配条件。</string>
+    <string name="ad_block_action_click">点击</string>
+    <string name="ad_block_action_long_click">长按</string>
+    <string name="ad_block_delete_confirm">确定删除“%1$s”吗？</string>
+    <string name="ad_block_import_success">规则导入成功</string>
+    <string name="ad_block_export_success">规则导出成功</string>
+    <string name="ad_block_operation_failed">操作失败</string>
 
 </resources>
