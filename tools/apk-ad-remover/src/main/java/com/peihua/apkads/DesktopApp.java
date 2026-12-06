@@ -6,10 +6,14 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.ExecutionException;
 
 public final class DesktopApp extends JFrame {
@@ -39,6 +43,24 @@ public final class DesktopApp extends JFrame {
     private final JCheckBox backupCheckBox = new JCheckBox("在输出目录保留原 APK 备份", config.backupOriginal);
     private final JCheckBox removePopupsCheckBox = new JCheckBox("去除命中的弹窗触发方法", config.removePopups);
     private final JCheckBox hiseeNotificationCheckBox = new JCheckBox("内置：去除 Hisee X 首页“通知未开启”弹窗", config.customRules.removeHiseeNotificationPopup);
+    private final JTextField flutterRuleField = new JTextField();
+    private final JTextArea flutterInfoArea = new JTextArea();
+    private final DefaultTableModel flutterRuleModel = new DefaultTableModel(
+        new Object[]{"ABI", "地址", "原始字节", "补丁字节", "说明"}, 0
+    ) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    };
+    private final JTable flutterRuleTable = new JTable(flutterRuleModel);
+    private final JCheckBox align16kCheckBox = new JCheckBox("按 16 KB 对齐重打包 (zipalign -P 16)", true);
+    private final JCheckBox compatModeCheckBox = new JCheckBox("降级 targetSdkVersion 到 34（让 Android 16 走 16 KB 兼容模式）", false);
+    private final JCheckBox drop32BitCheckBox = new JCheckBox("移除 armeabi-v7a（只保留 64 位）", false);
+    private final JButton flutterInspectButton = new JButton("分析 Flutter APK");
+    private final JButton flutterApplyButton = new JButton("应用 Flutter 补丁并打包");
+    private final JButton flutterPresetButton = new JButton("载入内置预设");
+    private final List<FlutterPatchRule> flutterRules = new ArrayList<>();
     private final JTextArea sdkPrefixesArea = new JTextArea(2, 20);
     private final JTextArea classNamesArea = new JTextArea(2, 20);
     private final JTextArea methodNamesArea = new JTextArea(2, 20);
@@ -92,6 +114,7 @@ public final class DesktopApp extends JFrame {
         tabs.addTab("扫描报告", tableScroll);
         tabs.addTab("工具与签名", buildSettingsPanel());
         tabs.addTab("自定义规则与弹窗", buildCustomRulesPanel());
+        tabs.addTab("Flutter AOT", buildFlutterPanel());
         logArea.setEditable(false);
         logArea.setLineWrap(true);
         logArea.setWrapStyleWord(true);
@@ -267,6 +290,233 @@ public final class DesktopApp extends JFrame {
         removePopupsCheckBox.addActionListener(event -> invalidateScan());
         hiseeNotificationCheckBox.addActionListener(event -> invalidateScan());
         return new JScrollPane(panel);
+    }
+
+    private JScrollPane buildFlutterPanel() {
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setBorder(new EmptyBorder(10, 10, 10, 10));
+        GridBagConstraints constraints = new GridBagConstraints();
+        constraints.insets = new Insets(5, 5, 5, 5);
+        constraints.fill = GridBagConstraints.HORIZONTAL;
+        constraints.anchor = GridBagConstraints.NORTHWEST;
+
+        constraints.gridx = 0;
+        constraints.gridy = 0;
+        constraints.gridwidth = 4;
+        panel.add(new JLabel("Flutter (Dart AOT) 模式：按规则直接改写 libapp.so，用于去广告和去掉强制登录。"), constraints);
+
+        constraints.gridy = 1;
+        constraints.gridwidth = 1;
+        constraints.weightx = 0;
+        panel.add(new JLabel("规则文件:"), constraints);
+        constraints.gridx = 1;
+        constraints.weightx = 1;
+        panel.add(flutterRuleField, constraints);
+        constraints.gridx = 2;
+        constraints.weightx = 0;
+        panel.add(button("选择...", event -> chooseFlutterRuleFile()), constraints);
+        constraints.gridx = 3;
+        panel.add(button("导出...", event -> exportFlutterRules()), constraints);
+
+        constraints.gridx = 0;
+        constraints.gridy = 2;
+        constraints.gridwidth = 4;
+        JScrollPane ruleScroll = new JScrollPane(flutterRuleTable);
+        ruleScroll.setPreferredSize(new Dimension(900, 220));
+        panel.add(ruleScroll, constraints);
+
+        constraints.gridx = 0;
+        constraints.gridy = 3;
+        constraints.gridwidth = 4;
+        JPanel options = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        options.add(align16kCheckBox);
+        options.add(compatModeCheckBox);
+        options.add(drop32BitCheckBox);
+        panel.add(options, constraints);
+
+        constraints.gridy = 4;
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        actions.add(flutterInspectButton);
+        actions.add(flutterApplyButton);
+        actions.add(flutterPresetButton);
+        panel.add(actions, constraints);
+
+        flutterInfoArea.setEditable(false);
+        flutterInfoArea.setLineWrap(true);
+        flutterInfoArea.setWrapStyleWord(true);
+        flutterInfoArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        constraints.gridy = 5;
+        JScrollPane infoScroll = new JScrollPane(flutterInfoArea);
+        infoScroll.setPreferredSize(new Dimension(900, 180));
+        panel.add(infoScroll, constraints);
+
+        flutterInspectButton.addActionListener(event -> inspectFlutterApk());
+        flutterApplyButton.addActionListener(event -> applyFlutterPatches());
+        flutterPresetButton.addActionListener(event -> loadFlutterPreset());
+        return new JScrollPane(panel);
+    }
+
+    private void chooseFlutterRuleFile() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("选择 Flutter 补丁规则");
+        chooser.setFileFilter(new FileNameExtensionFilter("规则文件 (*.properties)", "properties"));
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Path file = chooser.getSelectedFile().toPath();
+        try {
+            applyFlutterRules(FlutterPatchRule.loadFile(file));
+            flutterRuleField.setText(file.toString());
+            appendLog("已载入 Flutter 规则: " + file);
+        } catch (Exception exception) {
+            showError("载入规则失败", exception);
+        }
+    }
+
+    private void exportFlutterRules() {
+        if (flutterRules.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "当前没有可导出的规则", "提示", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("导出 Flutter 补丁规则");
+        chooser.setFileFilter(new FileNameExtensionFilter("规则文件 (*.properties)", "properties"));
+        chooser.setSelectedFile(new File("flutter-aot-rules.properties"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Path file = chooser.getSelectedFile().toPath();
+        if (!file.getFileName().toString().toLowerCase().endsWith(".properties")) {
+            file = file.resolveSibling(file.getFileName() + ".properties");
+        }
+        try {
+            FlutterPatchRule.saveFile(file, flutterRules);
+            appendLog("已导出 Flutter 规则: " + file);
+        } catch (Exception exception) {
+            showError("导出规则失败", exception);
+        }
+    }
+
+    private void loadFlutterPreset() {
+        try (java.io.InputStream input = DesktopApp.class.getResourceAsStream("/rules/dnurse.properties")) {
+            if (input == null) {
+                showError("载入预设失败", new IOException("内置预设 rules/dnurse.properties 缺失"));
+                return;
+            }
+            Properties properties = new Properties();
+            properties.load(new java.io.InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8));
+            applyFlutterRules(FlutterPatchRule.fromProperties(properties));
+            flutterRuleField.setText("内置预设：糖护士 com.dnurse 4.3.32");
+            appendLog("已载入内置预设（糖护士）");
+        } catch (Exception exception) {
+            showError("载入预设失败", exception);
+        }
+    }
+
+    private void applyFlutterRules(List<FlutterPatchRule> rules) {
+        flutterRules.clear();
+        flutterRules.addAll(rules);
+        flutterRuleModel.setRowCount(0);
+        for (FlutterPatchRule rule : rules) {
+            flutterRuleModel.addRow(new Object[]{
+                rule.abi,
+                String.format("0x%08x", rule.vaddr),
+                FlutterPatchRule.hex(rule.expected),
+                FlutterPatchRule.hex(rule.patch),
+                rule.note
+            });
+        }
+    }
+
+    private void inspectFlutterApk() {
+        Path input = validateInput();
+        if (input == null) {
+            return;
+        }
+        setBusy(true, "正在分析 Flutter APK...");
+        SwingWorker<FlutterAotEngine.Info, Void> worker = new SwingWorker<>() {
+            @Override
+            protected FlutterAotEngine.Info doInBackground() throws Exception {
+                return FlutterAotEngine.inspect(input);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    FlutterAotEngine.Info info = get();
+                    StringBuilder text = new StringBuilder();
+                    text.append("Flutter 应用: ").append(info.flutter ? "是" : "否").append('\n');
+                    text.append("ABI: ").append(info.abis).append('\n');
+                    text.append("libapp.so 大小: ").append(info.abiSizes).append('\n');
+                    text.append("targetSdkVersion: ").append(info.targetSdkVersion).append('\n');
+                    if (info.alignmentIssues.isEmpty()) {
+                        text.append("16 KB 对齐: 全部通过\n");
+                    } else {
+                        text.append("16 KB 对齐: 以下库未对齐（需要厂商重新编译，补丁无法修复）\n");
+                        info.alignmentIssues.forEach((key, value) -> text.append("  - ").append(key)
+                            .append(" -> ").append(value).append('\n'));
+                    }
+                    flutterInfoArea.setText(text.toString());
+                    statusLabel.setText(info.flutter ? "已识别 Flutter APK" : "未检测到 libapp.so，不是 Flutter 应用");
+                    appendLog(text.toString().trim());
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    showError("分析被中断", exception);
+                } catch (ExecutionException exception) {
+                    showError("分析失败", exception.getCause());
+                } finally {
+                    setBusy(false, "就绪");
+                }
+            }
+        };
+        worker.execute();
+    }
+
+    private void applyFlutterPatches() {
+        Path input = validateInput();
+        if (input == null) {
+            return;
+        }
+        if (flutterRules.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "请先载入补丁规则（可点“载入内置预设”）", "提示", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        if (!validateBuildSettings()) {
+            return;
+        }
+        syncConfigFromFields();
+        config.save();
+        Path outputDirectory = Path.of(config.outputDirectory).toAbsolutePath().normalize();
+        String baseName = input.getFileName().toString().replaceAll("\\.apk$", "");
+        Path output = outputDirectory.resolve(baseName + "_flutter_patched.apk");
+        Integer targetSdk = compatModeCheckBox.isSelected() ? Integer.valueOf(34) : null;
+        setBusy(true, "正在改写 libapp.so 并重新打包...");
+        SwingWorker<Path, Void> worker = new SwingWorker<>() {
+            @Override
+            protected Path doInBackground() throws Exception {
+                return FlutterAotEngine.process(input, output, flutterRules, config,
+                    align16kCheckBox.isSelected(), targetSdk, drop32BitCheckBox.isSelected(),
+                    new String(storePasswordField.getPassword()), new String(keyPasswordField.getPassword()),
+                    DesktopApp.this::appendLog);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    Path result = get();
+                    statusLabel.setText("已生成: " + result);
+                    appendLog("完成: " + result);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    showError("打包被中断", exception);
+                } catch (ExecutionException exception) {
+                    showError("打包失败", exception.getCause());
+                } finally {
+                    setBusy(false, "就绪");
+                }
+            }
+        };
+        worker.execute();
     }
 
     private void addRuleArea(JPanel panel, GridBagConstraints constraints, int row, String label, JTextArea area, String example) {

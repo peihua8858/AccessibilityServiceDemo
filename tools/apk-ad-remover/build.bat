@@ -7,6 +7,7 @@ if not exist "build\app-input" mkdir "build\app-input"
 if not exist "build\dist" mkdir "build\dist"
 if exist "build\dist\ApkAdRemover" rmdir /s /q "build\dist\ApkAdRemover"
 
+if exist "build\sources.txt" del "build\sources.txt"
 dir /s /b "src\main\java\*.java" > "build\sources.txt"
 javac --release 17 -encoding UTF-8 -d "build\classes" @"build\sources.txt"
 if errorlevel 1 exit /b 1
@@ -18,6 +19,10 @@ for %%F in ("assets\ApkAdRemover.ico" "assets\ApkAdRemover.png") do (
     )
 )
 copy /y "assets\ApkAdRemover.png" "build\classes\ApkAdRemover.png" >nul
+if errorlevel 1 exit /b 1
+
+if exist "build\classes\rules" rmdir /s /q "build\classes\rules"
+xcopy /e /i /y "assets\rules" "build\classes\rules" >nul
 if errorlevel 1 exit /b 1
 
 jar cfe "build\app-input\ApkAdRemover.jar" com.peihua.apkads.DesktopApp -C "build\classes" .
