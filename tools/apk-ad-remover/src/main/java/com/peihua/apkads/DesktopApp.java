@@ -13,7 +13,6 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Properties;
 import java.util.concurrent.ExecutionException;
 
 public final class DesktopApp extends JFrame {
@@ -59,7 +58,8 @@ public final class DesktopApp extends JFrame {
     private final JCheckBox drop32BitCheckBox = new JCheckBox("移除 armeabi-v7a（只保留 64 位）", false);
     private final JButton flutterInspectButton = new JButton("分析 Flutter APK");
     private final JButton flutterApplyButton = new JButton("应用 Flutter 补丁并打包");
-    private final JButton flutterPresetButton = new JButton("载入内置预设");
+    private final JButton flutterPresetButton = new JButton("载入预设...");
+    private final JButton flutterSavePresetButton = new JButton("存为我的预设...");
     private final List<FlutterPatchRule> flutterRules = new ArrayList<>();
     private final JTextArea sdkPrefixesArea = new JTextArea(2, 20);
     private final JTextArea classNamesArea = new JTextArea(2, 20);
@@ -339,6 +339,7 @@ public final class DesktopApp extends JFrame {
         actions.add(flutterInspectButton);
         actions.add(flutterApplyButton);
         actions.add(flutterPresetButton);
+        actions.add(flutterSavePresetButton);
         panel.add(actions, constraints);
 
         flutterInfoArea.setEditable(false);
@@ -353,6 +354,7 @@ public final class DesktopApp extends JFrame {
         flutterInspectButton.addActionListener(event -> inspectFlutterApk());
         flutterApplyButton.addActionListener(event -> applyFlutterPatches());
         flutterPresetButton.addActionListener(event -> loadFlutterPreset());
+        flutterSavePresetButton.addActionListener(event -> saveFlutterPreset());
         return new JScrollPane(panel);
     }
 
@@ -398,18 +400,42 @@ public final class DesktopApp extends JFrame {
     }
 
     private void loadFlutterPreset() {
-        try (java.io.InputStream input = DesktopApp.class.getResourceAsStream("/rules/dnurse.properties")) {
-            if (input == null) {
-                showError("载入预设失败", new IOException("内置预设 rules/dnurse.properties 缺失"));
-                return;
-            }
-            Properties properties = new Properties();
-            properties.load(new java.io.InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8));
-            applyFlutterRules(FlutterPatchRule.fromProperties(properties));
-            flutterRuleField.setText("内置预设：糖护士 com.dnurse 4.3.32");
-            appendLog("已载入内置预设（糖护士）");
+        List<FlutterPresetCatalog.Preset> presets = FlutterPresetCatalog.list();
+        if (presets.isEmpty()) {
+            showError("载入预设失败", new IOException("没有可用预设"));
+            return;
+        }
+        String[] titles = presets.stream().map(FlutterPresetCatalog.Preset::title).toArray(String[]::new);
+        int choice = JOptionPane.showOptionDialog(this, "选择要载入的补丁预设:", "载入预设",
+            JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, titles, titles[0]);
+        if (choice < 0) {
+            return;
+        }
+        FlutterPresetCatalog.Preset preset = presets.get(choice);
+        try {
+            applyFlutterRules(FlutterPresetCatalog.load(preset));
+            flutterRuleField.setText("预设：" + preset.title());
+            appendLog("已载入预设: " + preset.title());
         } catch (Exception exception) {
             showError("载入预设失败", exception);
+        }
+    }
+
+    private void saveFlutterPreset() {
+        if (flutterRules.isEmpty()) {
+            showError("保存预设失败", new IllegalStateException("当前没有规则可保存"));
+            return;
+        }
+        String title = JOptionPane.showInputDialog(this, "预设名称（例如 App 名称 + 版本）:");
+        if (title == null || title.isBlank()) {
+            return;
+        }
+        try {
+            Path file = FlutterPresetCatalog.saveUserPreset(title.trim(), flutterRules);
+            flutterRuleField.setText("我的预设：" + title.trim());
+            appendLog("已保存预设: " + file);
+        } catch (Exception exception) {
+            showError("保存预设失败", exception);
         }
     }
 

@@ -83,7 +83,14 @@ public final class FlutterPatchRule {
     }
 
     public static void saveFile(Path file, List<FlutterPatchRule> rules) throws IOException {
+        saveFile(file, rules, null);
+    }
+
+    public static void saveFile(Path file, List<FlutterPatchRule> rules, String title) throws IOException {
         Properties properties = new Properties();
+        if (title != null && !title.isBlank()) {
+            properties.setProperty("title", title);
+        }
         for (int i = 0; i < rules.size(); i++) {
             FlutterPatchRule rule = rules.get(i);
             String prefix = "rule." + (i + 1) + ".";
@@ -97,5 +104,18 @@ public final class FlutterPatchRule {
             properties.store(new java.io.OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8),
                 "Flutter AOT patch rules");
         }
+    }
+
+    public static String titleOf(Path file) {
+        try (InputStream input = Files.newInputStream(file)) {
+            Properties properties = new Properties();
+            properties.load(new java.io.InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8));
+            String title = properties.getProperty("title");
+            if (title != null && !title.isBlank()) {
+                return title.trim();
+            }
+        } catch (IOException ignored) {
+        }
+        return file.getFileName().toString().replaceAll("\\.properties$", "");
     }
 }
